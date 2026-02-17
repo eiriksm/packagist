@@ -12,6 +12,7 @@
 
 namespace App\Controller;
 
+use App\Entity\ApiToken;
 use App\Entity\Package;
 use App\Entity\SecurityAdvisory;
 use App\Entity\User;
@@ -457,9 +458,14 @@ class ApiController extends Controller
             $user = $this->getEM()->getRepository(User::class)->findOneBy(['usernameCanonical' => $username]);
             if ($sig && $user && $user->isEnabled()) {
                 [$algo, $sig] = explode('=', $sig);
-                $expected = hash_hmac($algo, $request->getContent(), $user->getApiToken());
+                $content = $request->getContent();
                 $source = 'manual_github_hook';
-                if (hash_equals($expected, $sig) || hash_equals(hash_hmac($algo, $request->getContent(), $user->getSafeApiToken()), $sig)) {
+                if (
+                    hash_equals(hash_hmac($algo, $content, $user->getApiToken()), $sig)
+                    || hash_equals(hash_hmac($algo, $content, $user->getPrefixedApiToken()), $sig)
+                    || hash_equals(hash_hmac($algo, $content, $user->getSafeApiToken()), $sig)
+                    || hash_equals(hash_hmac($algo, $content, $user->getPrefixedSafeApiToken()), $sig)
+                ) {
                     $packages = $this->findGitHubPackagesByRepository($match['path'], (string) $remoteId, $source, $user);
                     $autoUpdated = Package::AUTO_GITHUB_HOOK;
                     $receiveType = 'github_user_secret';
@@ -563,6 +569,12 @@ class ApiController extends Controller
         if (!$apiToken || !$username) {
             return null;
         }
+
+        $parsedToken = ApiToken::fromUserInput($apiToken);
+        if ($parsedToken === null) {
+            return null;
+        }
+        $apiToken = $parsedToken->rawToken;
 
         $user = $this->getEM()->getRepository(User::class)
             ->createQueryBuilder('u')
