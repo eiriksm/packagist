@@ -77,14 +77,14 @@ class ProfileControllerTest extends IntegrationTestCase
         $user = self::createUser();
         $this->store($user);
 
-        $token = $user->getApiToken();
-        $safeToken = $user->getSafeApiToken();
+        $prefixedToken = $user->getPrefixedApiToken();
+        $prefixedSafeToken = $user->getPrefixedSafeApiToken();
 
         $this->client->loginUser($user);
 
         $crawler = $this->client->request('GET', '/profile/');
-        $this->assertEquals($token, $crawler->filter('.api-token')->first()->attr('data-api-token'));
-        $this->assertEquals($safeToken, $crawler->filter('.api-token')->last()->attr('data-api-token'));
+        $this->assertEquals($prefixedToken, $crawler->filter('.api-token')->first()->attr('data-api-token'));
+        $this->assertEquals($prefixedSafeToken, $crawler->filter('.api-token')->last()->attr('data-api-token'));
 
         $form = $crawler->selectButton('Rotate API Tokens')->form();
         $this->client->submit($form);
@@ -95,7 +95,7 @@ class ProfileControllerTest extends IntegrationTestCase
         $em->clear();
         $user = $em->getRepository(User::class)->find($user->getId());
         $this->assertNotNull($user);
-        $this->assertNotEquals($token, $user->getApiToken());
-        $this->assertNotEquals($safeToken, $user->getSafeApiToken());
+        $this->assertNotEquals($prefixedToken, $user->getPrefixedApiToken());
+        $this->assertNotEquals($prefixedSafeToken, $user->getPrefixedSafeApiToken());
     }
 }

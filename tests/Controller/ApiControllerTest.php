@@ -12,6 +12,7 @@
 
 namespace App\Tests\Controller;
 
+use App\Entity\ApiToken;
 use App\Entity\SecurityAdvisory;
 use App\SecurityAdvisory\GitHubSecurityAdvisoriesSource;
 use App\SecurityAdvisory\RemoteSecurityAdvisory;
@@ -281,5 +282,80 @@ class ApiControllerTest extends IntegrationTestCase
         );
 
         $this->assertEquals(202, $this->client->getResponse()->getStatusCode(), $this->client->getResponse()->getContent());
+    }
+
+    public function testPrefixedTokenQueryAuth(): void
+    {
+        $url = 'https://github.com/composer/composer';
+        $user = self::createUser();
+        $package = self::createPackage('test/'.bin2hex(random_bytes(10)), $url, maintainers: [$user]);
+        $this->store($user, $package);
+
+        $prefixedMain = ApiToken::fromString('api-token')->prefixed('main');
+        $prefixedSafe = ApiToken::fromString('safe-api-token')->prefixed('safe');
+
+        $payload = json_encode(['repository' => $url]);
+        $this->client->request('POST', '/api/update-package?username=test&apiToken='.$prefixedMain, ['payload' => $payload]);
+        $this->assertEquals(202, $this->client->getResponse()->getStatusCode(), $this->client->getResponse()->getContent());
+
+        $payload = json_encode(['repository' => $url]);
+        $this->client->request('POST', '/api/update-package?username=test&apiToken='.$prefixedSafe, ['payload' => $payload]);
+        $this->assertEquals(202, $this->client->getResponse()->getStatusCode(), $this->client->getResponse()->getContent());
+    }
+
+    public function testPrefixedTokenUnsafeRejectsSafeToken(): void
+    {
+        $user = self::createUser();
+        $this->store($user);
+
+        $prefixedSafe = ApiToken::fromString('safe-api-token')->prefixed('safe');
+
+        $payload = json_encode(['repository' => 'https://github.com/composer/composer']);
+        $this->client->request('POST', '/api/create-package?username=test&apiToken='.$prefixedSafe, ['payload' => $payload]);
+        $this->assertEquals(406, $this->client->getResponse()->getStatusCode(), $this->client->getResponse()->getContent());
+    }
+
+    public function testPrefixedTokenBearerAuth(): void
+    {
+        $url = 'https://github.com/composer/composer';
+        $user = self::createUser();
+        $package = self::createPackage('test/'.bin2hex(random_bytes(10)), $url, maintainers: [$user]);
+        $this->store($user, $package);
+
+        $prefixedMain = ApiToken::fromString('api-token')->prefixed('main');
+        $prefixedSafe = ApiToken::fromString('safe-api-token')->prefixed('safe');
+
+        $payload = json_encode(['repository' => $url]);
+
+        $this->client->request(
+            'POST',
+            '/api/update-package',
+            [],
+            [],
+            ['HTTP_Authorization' => 'Bearer test:'.$prefixedMain, 'CONTENT_TYPE' => 'application/json'],
+            $payload
+        );
+        $this->assertEquals(202, $this->client->getResponse()->getStatusCode(), $this->client->getResponse()->getContent());
+
+        $this->client->request(
+            'POST',
+            '/api/update-package',
+            [],
+            [],
+            ['HTTP_Authorization' => 'Bearer test:'.$prefixedSafe, 'CONTENT_TYPE' => 'application/json'],
+            $payload
+        );
+        $this->assertEquals(202, $this->client->getResponse()->getStatusCode(), $this->client->getResponse()->getContent());
+    }
+
+    public function testPrefixedTokenWithInvalidChecksumFails(): void
+    {
+        $user = self::createUser();
+        $this->store($user);
+
+        // Valid prefix but wrong checksum
+        $payload = json_encode(['repository' => 'https://github.com/composer/composer']);
+        $this->client->request('POST', '/api/update-package?username=test&apiToken=pkgo_mat_api-token00000000', ['payload' => $payload]);
+        $this->assertEquals(403, $this->client->getResponse()->getStatusCode(), $this->client->getResponse()->getContent());
     }
 }

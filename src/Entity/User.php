@@ -544,12 +544,22 @@ class User implements UserInterface, TwoFactorInterface, BackupCodeInterface, Eq
 
     public function initializeApiToken(): void
     {
-        $this->apiToken = bin2hex(random_bytes(20));
+        $this->apiToken = ApiToken::generate()->rawToken;
     }
 
     public function initializeSafeApiToken(): void
     {
-        $this->safeApiToken = bin2hex(random_bytes(20));
+        $this->safeApiToken = ApiToken::generate()->rawToken;
+    }
+
+    public function getPrefixedApiToken(): string
+    {
+        return ApiToken::fromString($this->apiToken)->prefixed('main');
+    }
+
+    public function getPrefixedSafeApiToken(): string
+    {
+        return ApiToken::fromString($this->safeApiToken)->prefixed('safe');
     }
 
     public function getConfirmationToken(): ?string
